@@ -1,5 +1,14 @@
 # AGENTS.md - Context for AI Coding Assistants
 
+## THIS FORK: read before changing runsc/boot or pkg/sentry/seccheck
+
+This is a fork that adds synchronous exec approval (the `execpolicy` sink).
+Before editing anything under `runsc/boot`, `pkg/sentry/seccheck`, or the exec
+path, read **`docs/fork-changes.md`** — it lists every real gVisor file changed
+and, critically, the invariants that must not regress (some are guarded only by
+live scripts, not `bazel test`). Full status and test inventory:
+`docs/exec-policy-status.md`.
+
 ## Persona & Expertise
 
 You are an expert Systems Engineer specializing in Linux Kernel internals, the
