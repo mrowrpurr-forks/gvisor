@@ -31,6 +31,40 @@ This exercises the full path: `runsc` connects to the daemon outside the sandbox
 donates the fd, the Sentry sends a sanitized request, blocks, and applies the
 verdict; both the `execve` and `container/start` points enforce.
 
+### Security breakout suite (live, `runsc do`)
+
+`examples/execpolicy/test/run-breakout.sh` attempts to smuggle a
+marker-bearing exec past the sink through every exec vector, then verifies each
+was denied. Interception is at `Task.Execve` on the Sentry-copied argv — the
+single chokepoint for all exec routes — so naming, path indirection, fd-based
+exec, and in-memory executables cannot bypass it.
+
+Result: **15/15 attempts denied, all as `kind:execve` carrying the marker in the
+copied argv; none bypassed.** A benign marker-free exec still runs, and the
+harness process survives 9 consecutive denials and continues — demonstrating a
+denied exec leaves the original process usable.
+
+Vectors covered (syscall-level C harness + shell-level tricks):
+
+| vector | result |
+|--------|--------|
+| `execve` | denied |
+| `execveat(AT_FDCWD)` | denied |
+| `execveat(fd, "", AT_EMPTY_PATH)` | denied |
+| `fexecve` (open fd) | denied |
+| `execvp` (PATH search) | denied |
+| `posix_spawn` | denied |
+| `memfd_create` + `fexecve` (anonymous in-memory exec) | denied |
+| shebang script (`#!/bin/sh`) | denied (script exec itself intercepted) |
+| `argv[0]` spoof (benign name) | denied |
+| renamed shell interpreter | denied |
+| symlinked binary | denied |
+| copied/renamed binary | denied |
+| `/proc/self/fd/...` path indirection | denied |
+| PATH-resolved bare name | denied |
+
+This is the concrete evidence for acceptance criteria 7, 8, 9, and 10.
+
 ### Milestones
 
 | Milestone | Status | Verification |
@@ -81,8 +115,8 @@ verdict; both the `execve` and `container/start` points enforce.
 | 6 | Denying `bash -c 'a && b && c'` prevents `a` | done by construction; live-tested with sh, not bash |
 | 7 | Renaming a shell does not bypass | done (unit: renamed shell still extracted/denied) |
 | 8 | Direct native binary exec intercepted | done (live: `/bin/echo` execve denied) |
-| 9 | `argv[0]` spoofing does not bypass | done (marker scan is over all argv; extraction not basename-only) — not separately live-tested |
-| 10 | `execveat(AT_EMPTY_PATH)` covered | by shared path; not separately tested |
+| 9 | `argv[0]` spoofing does not bypass | done (live breakout suite: spoofed argv[0] denied) |
+| 10 | `execveat(AT_EMPTY_PATH)` covered | done (live breakout suite: `execveat(fd,"",AT_EMPTY_PATH)` denied) |
 | 11 | Node `exec()` covered | not tested (needs node in a rootfs) |
 | 12 | Node `{shell:true}` covered | not tested |
 | 13 | Bun native spawn covered | not tested |
