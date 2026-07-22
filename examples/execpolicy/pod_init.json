@@ -1,0 +1,51 @@
+{
+  "trace_session": {
+    "name": "Default",
+    "points": [
+      {
+        "name": "sentry/execve",
+        "optional_fields": [
+          "binary_info"
+        ],
+        "context_fields": [
+          "time",
+          "thread_id",
+          "group_id",
+          "parent_thread_group_id",
+          "container_id",
+          "credentials",
+          "cwd",
+          "process_name"
+        ]
+      },
+      {
+        "name": "container/start",
+        "context_fields": [
+          "time",
+          "thread_id",
+          "group_id",
+          "container_id",
+          "credentials",
+          "cwd",
+          "process_name"
+        ]
+      }
+    ],
+    "sinks": [
+      {
+        "name": "execpolicy",
+        "config": {
+          "endpoint": "/tmp/execpolicy.sock",
+          "mode": "enforce",
+          "timeout": "5m",
+          "connect_timeout": "10s",
+          "include_env": false,
+          "include_binary_sha256": false,
+          "max_request_bytes": 4194304,
+          "max_reason_bytes": 4096
+        },
+        "ignore_setup_error": false
+      }
+    ]
+  }
+}

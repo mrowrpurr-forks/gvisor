@@ -1,0 +1,5 @@
+.git
+bazel-bin
+bazel-out
+bazel-gvisor
+bazel-testlogs

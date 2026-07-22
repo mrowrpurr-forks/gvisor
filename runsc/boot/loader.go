@@ -1174,9 +1174,15 @@ func (l *Loader) run() error {
 				evt.ContextData = &pb.ContextData{}
 				kernel.LoadSeccheckData(tg.Leader(), fields.Context, evt.ContextData)
 			}
-			_ = seccheck.Global.SentToSinks(func(c seccheck.Sink) error {
+			// This fires before l.k.Start() below, so a sink that returns an
+			// error (e.g. the execpolicy sink denying the initial process) gates
+			// the container: the application threads are created but never
+			// started, and the run is aborted.
+			if err := seccheck.Global.SentToSinks(func(c seccheck.Sink) error {
 				return c.ContainerStart(context.Background(), fields, &evt)
-			})
+			}); err != nil {
+				return err
+			}
 		}
 	case restoringUnstarted:
 		// If we are restoring, we do not want to create a process.
@@ -1349,9 +1355,13 @@ func (l *Loader) startSubcontainer(spec *specs.Spec, conf *config.Config, cid st
 			evt.ContextData = &pb.ContextData{}
 			kernel.LoadSeccheckData(ep.tg.Leader(), fields.Context, evt.ContextData)
 		}
-		_ = seccheck.Global.SentToSinks(func(c seccheck.Sink) error {
+		// Fires before l.k.StartProcess() below, so a denying sink gates the
+		// subcontainer: the process is created but never started.
+		if err := seccheck.Global.SentToSinks(func(c seccheck.Sink) error {
 			return c.ContainerStart(context.Background(), fields, &evt)
-		})
+		}); err != nil {
+			return err
+		}
 	}
 
 	l.k.StartProcess(ep.tg)

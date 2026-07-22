@@ -95,6 +95,7 @@ go_library(
         "//pkg/sentry/platform/platforms",
         "//pkg/sentry/seccheck",
         "//pkg/sentry/seccheck/points:points_go_proto",
+        "//pkg/sentry/seccheck/sinks/execpolicy",
         "//pkg/sentry/seccheck/sinks/null",
         "//pkg/sentry/seccheck/sinks/remote",
         "//pkg/sentry/socket/hostinet",

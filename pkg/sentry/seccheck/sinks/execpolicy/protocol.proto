@@ -1,0 +1,117 @@
+// Copyright 2024 The gVisor Authors.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package gvisor.execpolicy;
+
+// This protocol is intentionally self-contained: it does NOT import the
+// seccheck point schemas (sentry.proto / container.proto). The sink copies an
+// explicit allowlist of fields from the point info into the request, so
+// sensitive data (in particular environment variables) cannot be forwarded by
+// accident. Keeping the wire schema small also bounds what an untrusted policy
+// daemon can force the Sentry to parse.
+
+// Handshake is exchanged once when the connection is established, before any
+// requests. Each side sends its supported protocol version.
+message Handshake {
+  uint32 version = 1;
+  // implementation is a free-form identifier for logging/debugging only. It
+  // must not affect protocol behavior.
+  string implementation = 2;
+}
+
+// RequestKind distinguishes the lifecycle event that produced the request.
+enum RequestKind {
+  REQUEST_KIND_UNSPECIFIED = 0;
+  REQUEST_KIND_EXECVE = 1;
+  REQUEST_KIND_CONTAINER_START = 2;
+}
+
+// Credentials is a sanitized copy of the guest task credentials.
+message Credentials {
+  uint32 real_uid = 1;
+  uint32 effective_uid = 2;
+  uint32 real_gid = 3;
+  uint32 effective_gid = 4;
+}
+
+// ExecRequest is sent by the Sentry and describes a single pending execution.
+// The Sentry blocks until it receives the matching ExecResponse.
+message ExecRequest {
+  // request_id is unique and nonzero within a connection. The response must
+  // echo it back.
+  uint64 request_id = 1;
+  RequestKind kind = 2;
+
+  // Resolved executable path (the first executable file opened, which for an
+  // interpreter script is the script itself).
+  string binary_path = 3;
+  // Complete, Sentry-copied argument vector. For `sh -c PROGRAM`, PROGRAM is a
+  // single element here; the daemon is responsible for extracting it.
+  repeated string argv = 4;
+
+  // env is populated only when the sink is configured with include_env=true.
+  // It is empty by default because environments commonly carry secrets.
+  repeated string env = 5;
+
+  // Optional executable metadata; presence depends on sink configuration and
+  // point field selection.
+  uint32 binary_mode = 6;
+  uint32 binary_uid = 7;
+  uint32 binary_gid = 8;
+  uint64 binary_ino = 9;
+  // binary_sha256 is populated only when include_binary_sha256=true.
+  bytes binary_sha256 = 10;
+
+  // Guest identity/context.
+  string container_id = 11;
+  int32 thread_id = 12;
+  int32 thread_group_id = 13;
+  int32 parent_thread_group_id = 14;
+  string cwd = 15;
+  string process_name = 16;
+  Credentials credentials = 17;
+  // is_exec_session is true when the task originated from `runsc exec` /
+  // `docker exec` rather than a guest execve.
+  bool is_exec_session = 18;
+
+  // Sentry monotonic clock reading when the request was created. Advisory.
+  int64 monotonic_timestamp_ns = 19;
+}
+
+// Decision is the policy verdict for a request.
+enum Decision {
+  DECISION_UNSPECIFIED = 0;
+  DECISION_ALLOW = 1;
+  DECISION_DENY = 2;
+}
+
+// ExecResponse is the daemon's verdict for exactly one ExecRequest.
+message ExecResponse {
+  // request_id must match the request being answered.
+  uint64 request_id = 1;
+  Decision decision = 2;
+
+  // linux_errno is the Linux errno to deliver to the guest on DENY. It must be
+  // 0 for ALLOW. Only a small allowlist is accepted (EACCES, EPERM, ETIMEDOUT);
+  // anything else is treated as a protocol error. (Named linux_errno rather
+  // than errno because errno is a macro in C/C++, which breaks the generated
+  // C++ protobuf accessor.)
+  int32 linux_errno = 3;
+
+  // Advisory, bounded diagnostic strings. Never trusted by the Sentry.
+  string rule_id = 4;
+  string reason = 5;
+}
