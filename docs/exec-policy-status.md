@@ -157,4 +157,25 @@ docker run --privileged --rm -v gvisor-bazel-cache:/root/.cache/bazel \
   gvisor-execpolicy-env bash -c \
   "bazel build //runsc:runsc //examples/execpolicy:execpolicy && \
    bash examples/execpolicy/test/in-container-demo.sh"
+
+# Security breakout suite (privileged Linux container):
+docker run --privileged --rm -v gvisor-bazel-cache:/root/.cache/bazel \
+  gvisor-execpolicy-env bash -c \
+  "bazel build //runsc:runsc //examples/execpolicy:execpolicy && \
+   bash examples/execpolicy/test/in-container-breakout.sh"
 ```
+
+## Test inventory (what exists and where)
+
+| Test | File | Kind | What it checks |
+|------|------|------|----------------|
+| sink unit tests | `pkg/sentry/seccheck/sinks/execpolicy/execpolicy_test.go` | unit | in-process marker deny/allow, ContainerStart, registration, disabled mode, env redaction, request-id uniqueness, protocol allow/deny (EACCES/EPERM/ETIMEDOUT), invalid-response enforce-deny, audit fail-open, timeout, disconnect, Stop fail-fast, 50-way concurrency |
+| wire unit tests | `pkg/sentry/seccheck/sinks/execpolicy/wire/wire_test.go` | unit | datagram round-trip, oversize write/read rejection, peer-close detection |
+| server unit tests | `pkg/sentry/seccheck/sinks/execpolicy/server/server_test.go` | unit | daemon allow/deny, request-id correlation, clean shutdown |
+| policy unit tests | `examples/execpolicy/policy/{policy,shellparse}_test.go` | unit | shell `-c` extraction (all flag shapes, busybox, renamed, positional params), interpreter `-c`, command splitting, engine allow/deny incl. denylist and git subcommands |
+| live demo | `examples/execpolicy/test/run-demo.sh` (+ `in-container-demo.sh`) | live `runsc do` | container-start gate, guest-execve gate, allow path |
+| security breakout | `examples/execpolicy/test/{breakout.c,run-breakout.sh}` (+ `in-container-breakout.sh`) | live `runsc do` | 14 bypass vectors all denied; benign exec works; process survives repeated denials |
+
+All unit tests run in the gVisor build container via `bazel test`; `nogo`
+static-analysis targets are built alongside and also pass. Live tests require a
+privileged Linux container so `runsc` can create sandboxes.
